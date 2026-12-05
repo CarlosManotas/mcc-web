@@ -1,0 +1,166 @@
+@import '@fontsource/inter/700.css';
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  font-family: system-ui, -apple-system, sans-serif;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+button {
+  border: none;
+  background: none;
+  cursor: pointer;
+  font: inherit;
+}
+
+.clock {
+  display: flex;
+  flex-direction: row;
+  height: 100%;
+  position: relative;
+}
+
+.clock.portrait {
+  flex-direction: column;
+}
+
+.side {
+  flex: 1;
+  display: flex;
+}
+
+.side-content {
+  flex: 1;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  position: relative;
+}
+
+.side-content.flipped {
+  transform: rotate(180deg);
+}
+
+.time {
+  font-family: 'Inter', sans-serif;
+  font-weight: 700;
+  font-size: 70px;
+  font-variant-numeric: tabular-nums;
+}
+
+.steps {
+  position: absolute;
+  top: 15px;
+  left: 15px;
+}
+
+.controls {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-around;
+  align-items: center;
+  padding: 20px;
+  background: #333;
+  color: #c0c0c0;
+}
+
+.portrait .controls {
+  flex-direction: row;
+  padding: 12px 20px;
+}
+
+.notice,
+.debug {
+  position: absolute;
+  top: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  font-size: 12px;
+  color: #555;
+  white-space: nowrap;
+}
+
+.notice {
+  top: auto;
+  bottom: 90px;
+  font-size: 14px;
+  background: #fffbe6;
+  padding: 4px 10px;
+  border-radius: 6px;
+}
+
+.settings {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
+    75px max(8px, env(safe-area-inset-left));
+  background: #f4f4f4;
+}
+
+.back {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  font-size: 16px;
+  color: #333;
+  margin-bottom: 4px;
+}
+
+.row {
+  flex: 1;
+  display: flex;
+  margin: 3px 0;
+  min-height: 0;
+}
+
+.category {
+  width: 120px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  font-size: 16px;
+}
+
+.options {
+  flex: 1;
+  display: flex;
+}
+
+.option {
+  flex: 1;
+  margin: 0 3px;
+  border: 2px solid;
+  border-radius: 10px;
+  font-weight: 700;
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (orientation: portrait) {
+  .settings {
+    padding-bottom: max(8px, env(safe-area-inset-bottom));
+  }
+  .row {
+    flex-direction: column;
+  }
+  .category {
+    width: auto;
+    margin-bottom: 4px;
+  }
+}
