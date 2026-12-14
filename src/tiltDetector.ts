@@ -1,72 +1,92 @@
 // Side of the rocker that is pressed down
-export type TiltSide = "left" | "right";
+export type TiltSide = 'left' | 'right'
+
+type Candidate = {
+  side: TiltSide
+  at: number
+  angle: number
+}
 
 export type TiltState = {
-  // Last samples, used to know when the rocker is at rest
-  window: number[];
-  // Learned rest angle of each side
-  rest: Record<TiltSide, number | null>;
-  side: TiltSide | null;
-  // When the rocker started moving away from its last rest position
-  movedAt: number | null;
-  // When the current side was reached (start of the movement), in ms
-  changedAt: number | null;
-};
+  rest: Record<TiltSide, number | null>
+  side: TiltSide | null
+  candidate: Candidate | null
+  // Since when the readings are out of range (phone lifted from the rocker)
+  outSince: number | null
+}
 
-// Samples that must agree to consider the rocker at rest (~150ms at 50ms)
-export const STABLE_SAMPLES = 3;
-// Max spread (degrees) between those samples to consider it at rest
-export const STABLE_RANGE = 0.5;
-// Min distance (degrees) from the center to decide a side
-export const HYSTERESIS = 1;
-// Midpoint between both rest positions (left down ≈ -3°, right down ≈ +3°)
-export const DEFAULT_CENTER = 0;
+export const CONFIRM_MS = 40
+const HYSTERESIS = 1
 // Larger angles mean the phone is not on the rocker (e.g. in the hand)
-export const MAX_ANGLE = 10;
-// Max time a change can be dated back to the start of the movement (ms)
-export const MAX_BACKDATE_MS = 600;
+const MAX_ANGLE = 10
+// Center assumed while only one rest position is known
+const HALF_SPAN = 2
+// Weight of each settled reading when tracking the rest position
+const REST_SMOOTHING = 0.05
+// Out of range for this long means the phone was lifted: learn again
+const LIFT_MS = 1000
 
 export const initTilt = (): TiltState => ({
-  window: [],
   rest: { left: null, right: null },
   side: null,
-  movedAt: null,
-  changedAt: null,
-});
+  candidate: null,
+  outSince: null,
+})
 
-export const tiltCenter = ({ rest }: TiltState): number =>
-  rest.left !== null && rest.right !== null
-    ? (rest.left + rest.right) / 2
-    : DEFAULT_CENTER;
+/**
+ * Tilt (degrees) of the screen's horizontal axis, positive when the right
+ * side is down. Uses only sin(beta), so it stays continuous when the browser
+ * flips beta to ±180° (phone standing upright, leaning slightly forward).
+ */
+export function rockerAngle(beta: number | null, screenAngle: number): number {
+  if (beta === null || !Number.isFinite(beta)) return NaN
+  const tilt = (Math.asin(Math.sin((beta * Math.PI) / 180)) * 180) / Math.PI
+  return screenAngle === 90 ? tilt : -tilt
+}
 
-export function updateTilt(
-  state: TiltState,
-  angle: number,
-  now: number
-): TiltState {
-  const window = [...state.window, angle].slice(-STABLE_SAMPLES);
-  if (window.length < STABLE_SAMPLES) return { ...state, window };
+export const tiltCenter = ({ rest }: TiltState): number => {
+  if (rest.left !== null && rest.right !== null) return (rest.left + rest.right) / 2
+  if (rest.left !== null) return rest.left + HALF_SPAN
+  if (rest.right !== null) return rest.right - HALF_SPAN
+  return 0
+}
 
-  // Spikes while pressing are ignored: only decide once the rocker is still
-  if (Math.max(...window) - Math.min(...window) > STABLE_RANGE) {
-    return { ...state, window, movedAt: state.movedAt ?? now };
+export function updateTilt(state: TiltState, angle: number, now: number): TiltState {
+  if (!Number.isFinite(angle) || Math.abs(angle) > MAX_ANGLE) {
+    const outSince = state.outSince ?? now
+    if (now - outSince >= LIFT_MS) return { ...initTilt(), outSince }
+    return { ...state, candidate: null, outSince }
   }
-  const base = { ...state, window, movedAt: null };
-  const mean = window.reduce((a, b) => a + b, 0) / window.length;
-  if (Math.abs(mean) > MAX_ANGLE) return base;
 
-  const center = tiltCenter(state);
-  let { side, changedAt } = state;
-  if (mean < center - HYSTERESIS) side = "left";
-  else if (mean > center + HYSTERESIS) side = "right";
-  if (!side) return base;
-  if (side !== state.side) changedAt = Math.max(state.movedAt ?? now, now - MAX_BACKDATE_MS);
+  const delta = angle - tiltCenter(state)
+  let side: TiltSide | null = null
+  if (delta < -HYSTERESIS) side = 'left'
+  if (delta > HYSTERESIS) side = 'right'
 
-  // Keep learning the rest angle of the current side
-  const previous = state.rest[side];
-  const rest = {
-    ...state.rest,
-    [side]: previous === null ? mean : previous + 0.1 * (mean - previous),
-  };
-  return { ...base, rest, side, changedAt };
+  if (side === null || side === state.side) {
+    // Track the settled position, so the center follows small shifts
+    const previous = side ? state.rest[side] : null
+    const rest =
+      side && previous !== null
+        ? { ...state.rest, [side]: previous + REST_SMOOTHING * (angle - previous) }
+        : state.rest
+    return { ...state, rest, candidate: null, outSince: null }
+  }
+
+  // Keep the crossing time through later readings on the same side.
+  const at = state.candidate?.side === side ? state.candidate.at : now
+  return { ...state, candidate: { side, at, angle }, outSince: null }
+}
+
+export function confirmTilt(state: TiltState, now: number): TiltState {
+  const { candidate } = state
+  if (!candidate || now - candidate.at < CONFIRM_MS) return state
+
+  const { side, angle } = candidate
+  return {
+    ...state,
+    rest: { ...state.rest, [side]: state.rest[side] ?? angle },
+    side,
+    candidate: null,
+  }
 }

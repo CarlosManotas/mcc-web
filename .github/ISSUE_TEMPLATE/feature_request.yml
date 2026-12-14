@@ -1,0 +1,17 @@
+name: Proponer una mejora
+description: Comparte una idea para el proyecto.
+title: "[Mejora]: "
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: ¿Qué problema quieres resolver?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Propuesta
+      description: Describe la mejora y cualquier alternativa que hayas considerado.
+    validations:
+      required: true

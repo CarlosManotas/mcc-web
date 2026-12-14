@@ -1,12 +1,19 @@
-import { mdiArrowLeft, mdiBullet, mdiChessKing, mdiLightningBolt, mdiTimerOutline } from '@mdi/js'
+import {
+  mdiArrowLeft,
+  mdiBullet,
+  mdiCheck,
+  mdiChessKing,
+  mdiLightningBolt,
+  mdiTimerOutline,
+} from '@mdi/js'
 import Icon from './Icon'
 import { timeControls, type Category, type TimeControl } from './timeControls'
 
-const categories: Record<Category, { icon: string; color: string; rotate?: number }> = {
-  Bullet: { icon: mdiBullet, color: '#c0392b', rotate: 90 },
-  Blitz: { icon: mdiLightningBolt, color: '#e67e22' },
-  Rapid: { icon: mdiTimerOutline, color: '#27ae60' },
-  Classical: { icon: mdiChessKing, color: '#2c3e8f' },
+const categories: Record<Category, { label: string; icon: string; rotate?: number }> = {
+  Bullet: { label: 'Bullet', icon: mdiBullet, rotate: 90 },
+  Blitz: { label: 'Blitz', icon: mdiLightningBolt },
+  Rapid: { label: 'Rápidas', icon: mdiTimerOutline },
+  Classical: { label: 'Clásicas', icon: mdiChessKing },
 }
 
 type Props = {
@@ -17,43 +24,69 @@ type Props = {
 
 export default function Settings({ selected, onSelect, onBack }: Props) {
   return (
-    <div className="settings">
-      <button className="back" onClick={onBack}>
-        <Icon path={mdiArrowLeft} size={24} />
-        Volver
-      </button>
-      {(Object.keys(categories) as Category[]).map((type) => {
-        const { icon, color, rotate } = categories[type]
-        return (
-          <div key={type} className="row">
-            <div className="category" style={{ color }}>
-              <Icon path={icon} size={26} color={color} rotate={rotate} />
-              {type}
-            </div>
-            <div className="options">
-              {timeControls
-                .filter((t) => t.type === type)
-                .map((t) => {
-                  const isSelected = t.name === selected.name
-                  return (
-                    <button
-                      key={t.name}
-                      className="option"
-                      style={{
-                        borderColor: color,
-                        background: isSelected ? color : '#fff',
-                        color: isSelected ? '#fff' : color,
-                      }}
-                      onClick={() => onSelect(t)}
-                    >
-                      {t.name}
-                    </button>
-                  )
-                })}
-            </div>
+    <main className="settings" aria-labelledby="settings-title">
+      <div className="settings-inner">
+        <header className="settings-header">
+          <button className="back" aria-label="Volver al reloj" onClick={onBack}>
+            <Icon path={mdiArrowLeft} size={20} />
+            <span className="back-label">Volver al reloj</span>
+          </button>
+          <div className="settings-heading">
+            <h1 id="settings-title">Ritmo de juego</h1>
+            <p className="settings-current" aria-live="polite">
+              <Icon path={mdiTimerOutline} size={18} />
+              <span>
+                {selected.timeLeft / 60000} min · +{selected.increment / 1000} s
+                <span className="settings-per-move"> por jugada</span>
+              </span>
+            </p>
           </div>
-        )
-      })}
-    </div>
+        </header>
+        <div className="settings-grid">
+          {(Object.keys(categories) as Category[]).map((type) => {
+            const { label, icon, rotate } = categories[type]
+            const categoryId = `category-${type.toLowerCase()}`
+            return (
+              <section
+                key={type}
+                className="settings-group"
+                data-category={type}
+                aria-labelledby={categoryId}
+              >
+                <h2 id={categoryId} className="category">
+                  <span className="category-icon">
+                    <Icon path={icon} size={19} rotate={rotate} />
+                  </span>
+                  {label}
+                </h2>
+                <div className="options">
+                  {timeControls
+                    .filter((control) => control.type === type)
+                    .map((control) => {
+                      const isSelected = control.name === selected.name
+                      return (
+                        <button
+                          key={control.name}
+                          className="option"
+                          aria-pressed={isSelected}
+                          onClick={() => onSelect(control)}
+                        >
+                          {control.timeLeft / 60000}
+                          <span className="option-increment">+{control.increment / 1000}</span>
+                          {isSelected && (
+                            <span className="option-check">
+                              <Icon path={mdiCheck} size={12} />
+                            </span>
+                          )}
+                        </button>
+                      )
+                    })}
+                </div>
+              </section>
+            )
+          })}
+        </div>
+      </div>
+    </main>
   )
 }

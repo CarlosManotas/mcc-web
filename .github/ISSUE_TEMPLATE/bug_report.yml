@@ -1,0 +1,32 @@
+name: Informar de un error
+description: Ayúdanos a reproducir un problema.
+title: "[Error]: "
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: Descripción
+      description: ¿Qué ocurrió y qué esperabas que ocurriera?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Pasos para reproducirlo
+      placeholder: |
+        1. Abre la aplicación...
+        2. ...
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Entorno
+      description: Indica dispositivo, sistema operativo, navegador y versiones. Para problemas del balancín, incluye también la orientación y cómo estaba colocado el móvil.
+    validations:
+      required: true
+  - type: textarea
+    id: additional
+    attributes:
+      label: Información adicional
+      description: Adjunta capturas o registros si ayudan. Revísalos antes para no compartir datos personales o sensibles.

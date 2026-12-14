@@ -1,29 +1,19 @@
-import { useEffect, useReducer, useState } from 'react'
+import { useCallback, useEffect, useReducer, useState } from 'react'
 import { mdiCog, mdiPause, mdiPlay, mdiReload } from '@mdi/js'
 import { clockReducer, initClock, type Side } from './clockReducer'
+import { eventTime, formatTime, nextTickDelay } from './clockTime'
 import Icon from './Icon'
 import type { TimeControl } from './timeControls'
-import type { RockerPress } from './useRocker'
-
-// Time resolution in ms
-const TICK_MS = 100
-
-// Screen height (px) covered by the physical clock stand in landscape
-const PHYSICAL_CLOCK_INSET = 75
+import { useRocker, type RockerPress } from './useRocker'
+import type { TiltSide } from './tiltDetector'
 
 type Props = {
   timeControl: TimeControl
-  press: RockerPress | null
-  debug: string
-  needsPermission: boolean
-  requestPermission: () => Promise<void>
   onOpenSettings: () => void
 }
 
-const formatTime = (time: number) => {
-  const size = time < 60000 ? 7 : 5
-  return new Date(time).toISOString().substring(14, 14 + size)
-}
+// Pressing your side of the rocker starts the opponent's clock.
+const opponentOf = (side: TiltSide): Side => (side === 'left' ? 'bottomOrRight' : 'topOrLeft')
 
 function usePortrait() {
   const query = '(orientation: portrait)'
@@ -37,68 +27,65 @@ function usePortrait() {
   return portrait
 }
 
-export default function Clock({
-  timeControl,
-  press,
-  debug,
-  needsPermission,
-  requestPermission,
-  onOpenSettings,
-}: Props) {
+export default function Clock({ timeControl, onOpenSettings }: Props) {
   const { timeLeft, increment } = timeControl
   const [state, dispatch] = useReducer(clockReducer, initClock(timeLeft, increment))
+  const onRockerPress = useCallback(({ side, at }: RockerPress) => {
+    dispatch({ type: 'switch', to: opponentOf(side), now: at, confirmedAt: performance.now() })
+  }, [])
+  const { debug, getDownSide, needsPermission, record, requestPermission } =
+    useRocker(onRockerPress)
   const portrait = usePortrait()
 
   useEffect(() => {
     dispatch({ type: 'reset', timeLeft, increment })
   }, [timeLeft, increment])
 
+  // The time is always computed from the clock; ticks only refresh the screen
+  const running = state.status === 'play' && state.active !== null && state.lastTick !== null
+  const activeTime = state.active ? state.times[state.active] : 0
   useEffect(() => {
-    if (state.status !== 'play' || !state.active) return undefined
-    const id = window.setInterval(() => dispatch({ type: 'tick', now: Date.now() }), TICK_MS)
-    return () => window.clearInterval(id)
-  }, [state.status, state.active])
+    if (!running || state.lastTick === null) return undefined
+    const tick = () => dispatch({ type: 'tick', now: performance.now() })
+    const remaining = activeTime - (performance.now() - state.lastTick)
+    const id = window.setTimeout(tick, nextTickDelay(remaining))
+    // Timers are throttled in the background: refresh as soon as it's visible
+    const onVisible = () => {
+      if (!document.hidden) tick()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      window.clearTimeout(id)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [running, activeTime, state.lastTick])
 
   useEffect(() => {
-    if (!press) return
-    // Like a real chess clock: pressing your side down starts the opponent's clock
-    const to: Side = press.side === 'left' ? 'bottomOrRight' : 'topOrLeft'
-    dispatch({ type: 'switch', to, now: press.at })
-  }, [press, state.status])
+    if (import.meta.env.DEV) {
+      record({ type: 'clock', status: state.status, active: state.active, turnAt: state.minAt })
+    }
+  }, [record, state.status, state.active, state.minAt])
 
   // Touch: tapping your side stops your clock and starts the opponent's
-  const pressSide = (side: Side) => {
+  const pressSide = (side: Side, now: number) => {
     if (state.status === 'pause' || state.status === 'over') return
-    const now = Date.now()
     if (state.status === 'idle') dispatch({ type: 'play', now })
     dispatch({ type: 'switch', to: side === 'topOrLeft' ? 'bottomOrRight' : 'topOrLeft', now })
   }
 
-  const play = () => {
+  const play = (now: number) => {
     if (needsPermission) requestPermission()
-    dispatch({ type: 'play', now: Date.now() })
+    dispatch({ type: 'play', now })
+    const downSide = getDownSide()
+    if (downSide) dispatch({ type: 'switch', to: opponentOf(downSide), now })
   }
 
-  // In landscape the phone sits in the physical clock, which covers the bottom
-  const bottomInset = portrait ? 0 : PHYSICAL_CLOCK_INSET
-
   const renderSide = (side: Side) => {
-    const running = state.active === side
-    const background =
-      state.times[side] === 0 ? 'red' : running ? 'darkorange' : '#c0c0c0'
+    const turn = state.times[side] === 0 ? 'expired' : state.active === side ? 'active' : 'waiting'
     return (
-      <div
-        className="side"
-        style={{ background }}
-        onPointerDown={() => pressSide(side)}
-      >
-        <div
-          className={`side-content${portrait && side === 'topOrLeft' ? ' flipped' : ''}`}
-          style={{ paddingBottom: bottomInset }}
-        >
-          <span className="time" style={{ color: running ? '#c0c0c0' : '#000' }}>
-            {formatTime(state.times[side])}
-          </span>
+      <div className="side" data-turn={turn} onPointerDown={(e) => pressSide(side, eventTime(e))}>
+        <div className={`side-content${portrait && side === 'topOrLeft' ? ' flipped' : ''}`}>
+          <span className="time">{formatTime(state.times[side])}</span>
           <span className="steps">{state.steps[side]}</span>
         </div>
       </div>
@@ -108,28 +95,39 @@ export default function Clock({
   return (
     <div className={`clock${portrait ? ' portrait' : ''}`}>
       {renderSide('topOrLeft')}
-      <div
-        className="controls"
-        style={portrait ? undefined : { paddingBottom: bottomInset + 20 }}
-      >
-        <button aria-label="Reiniciar" onClick={() => dispatch({ type: 'reset', timeLeft, increment })}>
-          <Icon path={mdiReload} />
-        </button>
-        {state.status !== 'play' ? (
-          <button aria-label="Jugar" onClick={play}>
-            <Icon path={mdiPlay} />
+      <div className="controls">
+        <div className="controls-segments" role="group" aria-label="Controles del reloj">
+          <button
+            className="control"
+            aria-label="Reiniciar"
+            onClick={() => dispatch({ type: 'reset', timeLeft, increment })}
+          >
+            <Icon path={mdiReload} size={24} />
           </button>
-        ) : (
-          <button aria-label="Pausa" onClick={() => dispatch({ type: 'pause', now: Date.now() })}>
-            <Icon path={mdiPause} />
+          {state.status !== 'play' ? (
+            <button
+              className="control control-primary"
+              aria-label="Jugar"
+              onClick={(e) => play(eventTime(e))}
+            >
+              <Icon path={mdiPlay} size={30} />
+            </button>
+          ) : (
+            <button
+              className="control control-primary"
+              aria-label="Pausa"
+              onClick={(e) => dispatch({ type: 'pause', now: eventTime(e) })}
+            >
+              <Icon path={mdiPause} size={30} />
+            </button>
+          )}
+          <button className="control" aria-label="Ajustes" onClick={onOpenSettings}>
+            <Icon path={mdiCog} size={24} />
           </button>
-        )}
-        <button aria-label="Ajustes" onClick={onOpenSettings}>
-          <Icon path={mdiCog} />
-        </button>
+        </div>
       </div>
       {renderSide('bottomOrRight')}
-      {needsPermission && !portrait && (
+      {needsPermission && !portrait && state.status !== 'play' && (
         <div className="notice">Pulsa ▶ para activar el sensor del reloj físico</div>
       )}
       {import.meta.env.DEV && !portrait && debug && <div className="debug">{debug}</div>}
